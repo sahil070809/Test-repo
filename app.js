@@ -22,11 +22,13 @@ const liveAnnouncement = document.querySelector("#announcement");
 let store;
 let activeCategory = "All";
 let cart = Object.create(null);
+const pendingKey = "goodday-pending-order";
 let submission;
 let submitting = false;
 const money = (amount) => formatMoney(amount, store.currency);
 
 try {
+  submission = JSON.parse(localStorage.getItem(pendingKey));
   const saved = JSON.parse(localStorage.getItem("goodday-cart") || "{}");
   for (const [id, quantity] of Object.entries(saved || {})) {
     if (Number.isInteger(quantity) && quantity > 0 && quantity <= 999)
@@ -34,6 +36,15 @@ try {
   }
 } catch {
   // The basket still works for this visit without storage.
+}
+
+function canAdd(product) {
+  return !submission && (cart[product.id] || 0) < Math.min(product.stock, 999);
+}
+
+function clearSubmission() {
+  localStorage.removeItem(pendingKey);
+  submission = undefined;
 }
 
 async function loadStore() {
@@ -103,7 +114,7 @@ function renderProducts() {
       <div class="product-image">
         <img src="${escapeHtml(product.image)}" alt="" loading="lazy">
         ${product.stock === 0 ? '<span class="product-tag">Out of stock</span>' : ""}
-        <button class="add-button" type="button" data-add="${product.id}" aria-label="Add ${escapeHtml(product.name)} to basket" ${(cart[product.id] || 0) >= Math.min(product.stock, 999) ? "disabled" : ""}>+</button>
+        <button class="add-button" type="button" data-add="${product.id}" aria-label="Add ${escapeHtml(product.name)} to basket" ${canAdd(product) ? "" : "disabled"}>+</button>
       </div>
       <div class="product-meta"><div><span class="product-category">${escapeHtml(product.category)}</span>
       <h3>${escapeHtml(product.name)}</h3><span class="product-unit">${escapeHtml(product.unit)}</span></div>
@@ -145,11 +156,20 @@ function renderCart() {
     .querySelector("[data-open-cart]")
     .setAttribute("aria-label", `Open basket (${count} items)`);
   cartTotal.textContent = total;
-  document.querySelector("#checkout-total").textContent = total;
+  document.querySelector("#checkout-total").textContent = submission
+    ? formatMoney(
+        submission.items.reduce(
+          (sum, item) => sum + item.quantity * item.priceMinor,
+          0,
+        ),
+        submission.currency,
+      )
+    : total;
   checkoutButton.disabled =
-    !count ||
-    selected.some((product) => cart[product.id] > product.stock) ||
-    selected.length > 100;
+    !submission &&
+    (!count ||
+      selected.some((product) => cart[product.id] > product.stock) ||
+      selected.length > 100);
   cartItems.innerHTML = selected.length
     ? selected
         .map(
@@ -158,9 +178,9 @@ function renderCart() {
       <p>${escapeHtml(unit)} · ${money(priceMinor)}</p>
       ${cart[id] > stock ? `<p class="stock-warning">Only ${stock} available. Reduce quantity to continue.</p>` : ""}
       <div class="quantity">
-        <button type="button" data-change="${id}" data-delta="-1" aria-label="Remove one ${escapeHtml(name)}">−</button>
+        <button type="button" data-change="${id}" data-delta="-1" aria-label="Remove one ${escapeHtml(name)}" ${submission ? "disabled" : ""}>−</button>
         <span>${cart[id]}</span>
-        <button type="button" data-change="${id}" data-delta="1" aria-label="Add one ${escapeHtml(name)}" ${cart[id] >= Math.min(stock, 999) ? "disabled" : ""}>+</button>
+        <button type="button" data-change="${id}" data-delta="1" aria-label="Add one ${escapeHtml(name)}" ${submission || cart[id] >= Math.min(stock, 999) ? "disabled" : ""}>+</button>
       </div>
     </div><strong>${money(priceMinor * cart[id])}</strong></div>`,
         )
@@ -174,7 +194,7 @@ function renderCart() {
   }
   for (const button of grid.querySelectorAll("[data-add]")) {
     const product = store.products.find(({ id }) => id === button.dataset.add);
-    button.disabled = (cart[product.id] || 0) >= Math.min(product.stock, 999);
+    button.disabled = !canAdd(product);
   }
 }
 
@@ -193,6 +213,8 @@ function setSubmitting(active) {
   submitting = active;
   for (const control of checkout.elements) control.disabled = active;
   dialog.querySelector(".close-cart").disabled = active;
+  checkout.querySelector("#back-to-basket").disabled =
+    active || Boolean(submission);
   if (active) orderButton.textContent = "Placing order…";
   else
     orderButton.textContent = submission
@@ -220,7 +242,7 @@ document.querySelector(".search-toggle").addEventListener("click", () => {
 
 grid.addEventListener("click", (event) => {
   const button = event.target.closest("[data-add]");
-  if (!button || button.disabled) return;
+  if (!button || button.disabled || submission) return;
   const product = store.products.find(({ id }) => id === button.dataset.add);
   cart[product.id] = (cart[product.id] || 0) + 1;
   renderCart();
@@ -228,7 +250,7 @@ grid.addEventListener("click", (event) => {
 });
 cartItems.addEventListener("click", (event) => {
   const button = event.target.closest("[data-change]");
-  if (!button || button.disabled) return;
+  if (!button || button.disabled || submission) return;
   const { change: id, delta } = button.dataset;
   cart[id] += Number(delta);
   if (cart[id] <= 0) delete cart[id];
@@ -242,9 +264,10 @@ cartItems.addEventListener("click", (event) => {
   (next || checkoutButton.nextElementSibling).focus();
 });
 
-document
-  .querySelector("[data-open-cart]")
-  .addEventListener("click", () => dialog.showModal());
+document.querySelector("[data-open-cart]").addEventListener("click", () => {
+  if (store && submission && checkout.hidden) openCheckout();
+  dialog.showModal();
+});
 for (const button of dialog.querySelectorAll(
   ".close-cart, #basket-view .continue-shopping, #close-confirmation",
 )) {
@@ -259,12 +282,18 @@ dialog.addEventListener("click", (event) => {
 dialog.addEventListener("close", () => {
   if (!submission && !confirmOrder.hidden) showCartView(basket, "Your basket");
 });
-checkoutButton.addEventListener("click", () => {
+function openCheckout() {
   basketMessage.hidden = true;
-  setCheckoutError("");
+  setCheckoutError(
+    submission
+      ? "An order is awaiting confirmation. Use the original name and phone number to retry."
+      : "",
+  );
+  setSubmitting(false);
   showCartView(checkout, "Pickup checkout");
   checkout.elements.name.focus();
-});
+}
+checkoutButton.addEventListener("click", openCheckout);
 document.querySelector("#back-to-basket").addEventListener("click", () => {
   showCartView(basket, "Your basket");
   checkoutButton.focus();
@@ -273,34 +302,62 @@ document.querySelector("#back-to-basket").addEventListener("click", () => {
 checkout.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (submitting) return;
-  if (!submission) {
-    submission = {
+  const retry = Boolean(submission);
+  if (!retry) {
+    const pending = {
       requestId: crypto.randomUUID(),
-      name: checkout.elements.name.value,
-      phone: checkout.elements.phone.value,
+      currency: store.currency,
       items: store.products
         .filter(({ id }) => cart[id])
         .map(({ id, priceMinor }) => ({ id, quantity: cart[id], priceMinor })),
     };
+    try {
+      localStorage.setItem(pendingKey, JSON.stringify(pending));
+    } catch {
+      setCheckoutError(
+        "Enable browser storage before placing an order so you can safely retry if the connection drops.",
+      );
+      return;
+    }
+    submission = pending;
   }
   setCheckoutError("");
   setSubmitting(true);
+  renderCart();
   try {
     const receipt = await storeRequest("/api/orders", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(submission),
+      body: JSON.stringify({
+        requestId: submission.requestId,
+        items: submission.items,
+        name: checkout.elements.name.value,
+        phone: checkout.elements.phone.value,
+      }),
     });
-    submission = undefined;
     cart = Object.create(null);
+    renderCart();
+    clearSubmission();
     checkout.reset();
     document.querySelector("#order-number").textContent = receipt.id;
+    const cancelled = receipt.status === "Cancelled";
+    const completed = receipt.status === "Completed";
+    const pickupPending = !cancelled && !completed;
+    document.querySelector("#order-next").hidden = !pickupPending;
+    document.querySelector("#order-total").hidden = !pickupPending;
+    document.querySelector("#order-pickup").hidden = !pickupPending;
     document.querySelector("#order-total").textContent =
       `${formatMoney(receipt.total, receipt.currency)} due at pickup.`;
     document.querySelector("#order-pickup").textContent = receipt.pickup;
     showCartView(
       confirmOrder,
-      store.demo ? "Demo order received" : "Order received",
+      cancelled
+        ? "Order cancelled"
+        : completed
+          ? "Order completed"
+          : store.demo
+            ? "Demo order received"
+            : "Order received",
     );
     confirmOrder.focus();
     try {
@@ -311,7 +368,8 @@ checkout.addEventListener("submit", async (event) => {
     }
   } catch (error) {
     if (error.status >= 400 && error.status < 500) {
-      submission = undefined;
+      if (error.status === 409 || (!retry && error.status === 400))
+        clearSubmission();
       setCheckoutError(error.message);
       if (error.status === 409) {
         try {
@@ -333,13 +391,7 @@ checkout.addEventListener("submit", async (event) => {
     }
   } finally {
     setSubmitting(false);
-    for (const control of [
-      checkout.elements.name,
-      checkout.elements.phone,
-      document.querySelector("#back-to-basket"),
-    ]) {
-      control.disabled = Boolean(submission);
-    }
+    renderCart();
     if (!checkout.hidden) orderButton.focus();
   }
 });

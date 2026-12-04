@@ -1,7 +1,7 @@
 "use strict";
 
 const { createHash, randomUUID, timingSafeEqual } = require("node:crypto");
-const { readFileSync, mkdirSync } = require("node:fs");
+const { readFileSync, mkdirSync, openSync, closeSync } = require("node:fs");
 const { createServer } = require("node:http");
 const { dirname, join, resolve } = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
@@ -81,12 +81,28 @@ for (const entry of catalog.products) {
   products.set(id, { id, name, category, unit, priceMinor, image, stock });
 }
 
-if (databasePath !== ":memory:")
+const initialize = process.argv.includes("--init-db");
+if (initialize && catalog.demo)
+  throw new Error("Use a live catalog to initialize a store database.");
+if (initialize) {
   mkdirSync(dirname(resolve(databasePath)), { recursive: true });
+  closeSync(openSync(databasePath, "wx", 0o600));
+} else if (!catalog.demo) {
+  try {
+    closeSync(openSync(databasePath, "r+"));
+  } catch (error) {
+    throw new Error(
+      "Open the existing store database. For a new store, run npm run init-db once.",
+      { cause: error },
+    );
+  }
+}
+
 const db = new DatabaseSync(databasePath);
-db.exec(`
-  PRAGMA busy_timeout = 5000;
-  PRAGMA journal_mode = WAL;
+db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;");
+if (initialize || catalog.demo)
+  db.exec(`
+  BEGIN IMMEDIATE;
   CREATE TABLE IF NOT EXISTS stock (id TEXT PRIMARY KEY, quantity INTEGER NOT NULL CHECK(quantity >= 0));
   CREATE TABLE IF NOT EXISTS orders (
     id TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, request_hash TEXT NOT NULL,
@@ -94,6 +110,7 @@ db.exec(`
     total INTEGER NOT NULL, currency TEXT NOT NULL, pickup TEXT NOT NULL,
     status TEXT NOT NULL, created_at TEXT NOT NULL
   );
+  COMMIT;
 `);
 
 const insertStock = db.prepare("INSERT OR IGNORE INTO stock VALUES (?, ?)");
@@ -173,6 +190,7 @@ function orderReceipt(row) {
     total: row.total,
     pickup: row.pickup,
     currency: row.currency,
+    status: row.status,
   };
 }
 
@@ -229,8 +247,8 @@ function placeOrder(body) {
     if (previous) {
       if (previous.request_hash !== requestHash) {
         throw new RequestError(
-          409,
-          "This checkout was already submitted with different details. Start a new checkout.",
+          422,
+          "This order is already on file. Enter the original name and phone number to see its status.",
         );
       }
       return orderReceipt(previous);
@@ -433,6 +451,12 @@ async function handle(request, response) {
     "Content-Length": bytes.length,
   });
   response.end(method === "HEAD" ? undefined : bytes);
+}
+
+if (initialize) {
+  db.close();
+  console.log("Store database initialized.");
+  process.exit(0);
 }
 
 createServer((request, response) => {

@@ -6,6 +6,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "init-db": "node server.js --init-db"
   }
 }
