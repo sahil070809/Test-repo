@@ -28,7 +28,7 @@ let submitting = false;
 const money = (amount) => formatMoney(amount, store.currency);
 
 try {
-  submission = JSON.parse(localStorage.getItem(pendingKey));
+  submission = JSON.parse(sessionStorage.getItem(pendingKey));
   const saved = JSON.parse(localStorage.getItem("goodday-cart") || "{}");
   for (const [id, quantity] of Object.entries(saved || {})) {
     if (Number.isInteger(quantity) && quantity > 0 && quantity <= 999)
@@ -43,7 +43,7 @@ function canAdd(product) {
 }
 
 function clearSubmission() {
-  localStorage.removeItem(pendingKey);
+  sessionStorage.removeItem(pendingKey);
   submission = undefined;
 }
 
@@ -312,7 +312,7 @@ checkout.addEventListener("submit", async (event) => {
         .map(({ id, priceMinor }) => ({ id, quantity: cart[id], priceMinor })),
     };
     try {
-      localStorage.setItem(pendingKey, JSON.stringify(pending));
+      sessionStorage.setItem(pendingKey, JSON.stringify(pending));
     } catch {
       setCheckoutError(
         "Enable browser storage before placing an order so you can safely retry if the connection drops.",
