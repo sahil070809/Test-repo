@@ -1,0 +1,80 @@
+{
+  "demo": true,
+  "name": "Goodday Market",
+  "currency": "USD",
+  "pickup": "Demo pickup counter",
+  "products": [
+    {
+      "id": "apples",
+      "name": "Crisp red apples",
+      "category": "Produce",
+      "unit": "1 kg",
+      "image": "assets/apples.jpg",
+      "priceMinor": 450,
+      "stock": 20
+    },
+    {
+      "id": "bananas",
+      "name": "Everyday bananas",
+      "category": "Produce",
+      "unit": "1 bunch",
+      "image": "assets/bananas.jpg",
+      "priceMinor": 295,
+      "stock": 20
+    },
+    {
+      "id": "bread",
+      "name": "Rustic wholegrain loaf",
+      "category": "Bakery",
+      "unit": "1 loaf",
+      "image": "assets/bread.jpg",
+      "priceMinor": 550,
+      "stock": 20
+    },
+    {
+      "id": "milk",
+      "name": "Whole milk",
+      "category": "Dairy",
+      "unit": "1 litre",
+      "image": "assets/milk.jpg",
+      "priceMinor": 325,
+      "stock": 20
+    },
+    {
+      "id": "eggs",
+      "name": "A dozen eggs",
+      "category": "Dairy",
+      "unit": "12 eggs",
+      "image": "assets/eggs2.jpg",
+      "priceMinor": 475,
+      "stock": 20
+    },
+    {
+      "id": "rice",
+      "name": "Long grain rice",
+      "category": "Pantry",
+      "unit": "1 kg",
+      "image": "assets/rice.jpg",
+      "priceMinor": 425,
+      "stock": 20
+    },
+    {
+      "id": "coffee",
+      "name": "Coffee beans",
+      "category": "Pantry",
+      "unit": "250 g",
+      "image": "assets/coffee.jpg",
+      "priceMinor": 900,
+      "stock": 20
+    },
+    {
+      "id": "soap",
+      "name": "Restorative hair mask",
+      "category": "Personal care",
+      "unit": "1 tube",
+      "image": "assets/soap.jpg",
+      "priceMinor": 400,
+      "stock": 20
+    }
+  ]
+}

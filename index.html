@@ -16,6 +16,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
+    <script src="store-ui.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -31,7 +32,8 @@
       <a class="brand" href="#top" aria-label="Goodday Market home"
         ><span class="brand-mark" aria-hidden="true">✳</span
         ><span
-          >goodday<span class="brand-dot">.</span
+          ><span data-store-name>Goodday Market</span
+          ><span class="brand-dot">.</span
           ><small>THE EVERYDAY MARKET</small></span
         ></a
       >
@@ -187,63 +189,31 @@
             />
           </div>
         </div>
-        <div
-          class="filter-row"
-          role="group"
-          aria-label="Filter products by category"
-        >
-          <button
-            class="filter active"
-            type="button"
-            data-filter="All"
-            aria-pressed="true"
-          >
-            All products</button
-          ><button
-            class="filter"
-            type="button"
-            data-filter="Produce"
-            aria-pressed="false"
-          >
-            Fruits &amp; veg</button
-          ><button
-            class="filter"
-            type="button"
-            data-filter="Pantry"
-            aria-pressed="false"
-          >
-            Pantry</button
-          ><button
-            class="filter"
-            type="button"
-            data-filter="Bakery"
-            aria-pressed="false"
-          >
-            Bakery</button
-          ><button
-            class="filter"
-            type="button"
-            data-filter="Dairy"
-            aria-pressed="false"
-          >
-            Dairy &amp; eggs</button
-          ><button
-            class="filter"
-            type="button"
-            data-filter="Personal care"
-            aria-pressed="false"
-          >
-            Personal care
-          </button>
+        <div class="catalog-controls">
+          <div
+            class="filter-row"
+            role="group"
+            aria-label="Filter products by category"
+          ></div>
+          <label class="sort-control"
+            >Sort
+            <select id="product-sort">
+              <option value="featured">Featured</option>
+              <option value="name">Name</option>
+              <option value="low">Price: low to high</option>
+              <option value="high">Price: high to low</option>
+            </select>
+          </label>
         </div>
+        <p id="catalog-status" role="status">Loading products…</p>
         <div class="product-grid" id="product-grid"></div>
         <p class="empty-results" id="empty-results" hidden>
           No products found. Try another search or category.
         </p>
-        <p class="catalog-note">
-          A sample selection to explore. Products and prices are for
-          demonstration.
-        </p>
+        <p class="catalog-note" id="catalog-note" hidden></p>
+        <noscript
+          >Enable JavaScript to browse the catalog and place an order.</noscript
+        >
       </section>
       <section class="about" id="about">
         <div class="about-image">
@@ -274,7 +244,8 @@
           <a class="brand footer-brand" href="#top"
             ><span class="brand-mark" aria-hidden="true">✳</span
             ><span
-              >goodday<span class="brand-dot">.</span
+              ><span data-store-name>Goodday Market</span
+              ><span class="brand-dot">.</span
               ><small>THE EVERYDAY MARKET</small></span
             ></a
           >
@@ -290,7 +261,9 @@
         </div>
       </div>
       <div class="footer-bottom">
-        <span>© <span id="year"></span> Goodday Market</span
+        <span
+          >© <span id="year"></span>
+          <span data-store-name>Goodday Market</span></span
         ><span>MADE FOR THE EVERYDAY <span aria-hidden="true">♥</span></span>
       </div>
     </footer>
@@ -304,15 +277,72 @@
           ×
         </button>
       </div>
-      <div class="cart-items" id="cart-items"></div>
-      <div class="cart-bottom">
-        <div class="subtotal">
-          <span>Subtotal</span><strong id="cart-total">$0.00</strong>
+      <div class="cart-view" id="basket-view">
+        <div class="cart-items" id="cart-items"></div>
+        <div class="cart-bottom">
+          <div class="subtotal">
+            <span>Subtotal</span><strong id="cart-total"></strong>
+          </div>
+          <p>Pay at pickup.</p>
+          <p id="basket-message" role="status" hidden></p>
+          <button
+            class="button button-dark"
+            id="start-checkout"
+            type="button"
+            disabled
+          >
+            Checkout <span aria-hidden="true">→</span>
+          </button>
+          <button class="continue-shopping" type="button">
+            Continue shopping
+          </button>
         </div>
-        <p>Example prices. Checkout is not available in this demo.</p>
-        <button class="button button-dark" type="button" disabled>
-          Checkout unavailable <span aria-hidden="true">→</span></button
-        ><button class="continue-shopping" type="button">
+      </div>
+      <form class="checkout-form" id="checkout-form" hidden>
+        <p id="pickup-details"></p>
+        <p id="checkout-demo" hidden>
+          Demo only. Use a sample name and phone number.
+        </p>
+        <label
+          >Contact name<input
+            name="name"
+            autocomplete="name"
+            maxlength="100"
+            required
+        /></label>
+        <label
+          >Phone number<input
+            name="phone"
+            type="tel"
+            autocomplete="tel"
+            maxlength="24"
+            required
+        /></label>
+        <p>Staff use your phone number to coordinate pickup.</p>
+        <div class="subtotal">
+          <span>Due at pickup</span><strong id="checkout-total"></strong>
+        </div>
+        <p id="checkout-error" role="alert" hidden></p>
+        <button class="button button-dark" id="place-order" type="submit">
+          Place pickup order
+        </button>
+        <button class="continue-shopping" id="back-to-basket" type="button">
+          Back to basket
+        </button>
+      </form>
+      <div class="checkout-form" id="order-confirmation" hidden tabindex="-1">
+        <p id="order-number" class="order-number"></p>
+        <p id="order-total"></p>
+        <p id="order-pickup"></p>
+        <p id="order-next">
+          Save your order number for pickup. Wait for the store to confirm your
+          order is ready.
+        </p>
+        <button
+          class="button button-dark"
+          id="close-confirmation"
+          type="button"
+        >
           Continue shopping
         </button>
       </div>

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Store staff</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="store-ui.js" defer></script>
+    <script src="staff.js" defer></script>
+  </head>
+  <body>
+    <main class="section staff-page">
+      <a href="/">← Back to store</a>
+      <h1>Store staff</h1>
+      <form id="staff-login" class="staff-login">
+        <label
+          >Staff access key
+          <input type="password" name="key" maxlength="256" required />
+        </label>
+        <button class="button button-dark" type="submit">Open dashboard</button>
+      </form>
+      <p id="staff-status" role="status"></p>
+      <div id="staff-dashboard" hidden>
+        <div class="staff-actions">
+          <button class="filter" type="button" id="staff-refresh">
+            Refresh
+          </button>
+          <button class="filter" type="button" id="staff-signout">
+            Sign out
+          </button>
+        </div>
+        <section aria-labelledby="orders-heading">
+          <h2 id="orders-heading">Pickup orders</h2>
+          <div id="staff-orders"></div>
+          <div class="staff-actions">
+            <button type="button" class="filter" id="previous-page" disabled>
+              Previous orders
+            </button>
+            <button type="button" class="filter" id="next-page" disabled>
+              More orders
+            </button>
+          </div>
+        </section>
+        <section aria-labelledby="stock-heading">
+          <h2 id="stock-heading">Available stock</h2>
+          <p>Quantities reflect units available for new orders.</p>
+          <div id="staff-stock"></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
