@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-project=$(cd "$(dirname "$0")" && pwd)
+project=$(cd "${2:-$(dirname "$0")}" && pwd)
 sdk=${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Set ANDROID_SDK_ROOT or ANDROID_HOME}}
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-output=${1:?Usage: android/build-apk.sh /path/to/goodday-staff.apk}
+output=${1:?Usage: android/build-apk.sh /path/to/app.apk [project-directory] [asset-directory]}
+assets=()
+if [[ -n "${3:-}" ]]; then assets=(-A "$3"); fi
 keystore=${GOODDAY_KEYSTORE:?Set GOODDAY_KEYSTORE to your Android signing keystore}
 alias_name=${GOODDAY_KEY_ALIAS:?Set GOODDAY_KEY_ALIAS to your signing alias}
 : "${GOODDAY_KEY_PASSWORD:?Export GOODDAY_KEY_PASSWORD for your keystore and key}"
@@ -16,7 +18,7 @@ alias_name=${GOODDAY_KEY_ALIAS:?Set GOODDAY_KEY_ALIAS to your signing alias}
 mkdir -p "$work/classes" "$work/dex"
 "$tools/aapt2" compile --dir "$project/res" -o "$work/resources.zip"
 "$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" \
-  -o "$work/unsigned.apk" "$work/resources.zip"
+  "${assets[@]}" -o "$work/unsigned.apk" "$work/resources.zip"
 mapfile -d '' -t sources < <(find "$project/src" -name '*.java' -print0)
 javac --release 8 -classpath "$platform" -d "$work/classes" "${sources[@]}"
 jar --create --file "$work/classes.jar" -C "$work/classes" .

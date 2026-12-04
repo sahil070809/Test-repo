@@ -21,6 +21,7 @@ const validText = (value, max) =>
 const validStock = (value) =>
   Number.isInteger(value) && value >= 0 && value <= 1000000;
 const productIdPattern = /^[a-z0-9][a-z0-9-]{0,47}$/;
+const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const imagePattern = /^assets\/[a-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/i;
 
 if (
@@ -122,6 +123,9 @@ const replaceStock = db.prepare(
 );
 const priorOrder = db.prepare("SELECT * FROM orders WHERE request_id = ?");
 const orderById = db.prepare("SELECT * FROM orders WHERE id = ?");
+const orderForCustomer = db.prepare(
+  "SELECT id, total, pickup, currency, status FROM orders WHERE id = ? AND request_id = ?",
+);
 const listOrders = db.prepare(
   "SELECT * FROM orders ORDER BY created_at DESC, id DESC LIMIT 51 OFFSET ?",
 );
@@ -205,7 +209,7 @@ function placeOrder(body) {
   }
   if (
     typeof requestId !== "string" ||
-    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId) ||
+    !uuidPattern.test(requestId) ||
     !Array.isArray(items) ||
     items.length < 1 ||
     items.length > 100
@@ -368,6 +372,18 @@ async function handle(request, response) {
   }
   if (pathname === "/api/orders" && method === "POST") {
     return json(response, placeOrder(await jsonBody(request)), 201);
+  }
+  const receiptId = pathname.match(/^\/api\/orders\/([^/]+)\/status$/)?.[1];
+  if (receiptId && method === "GET") {
+    const key = (request.headers.authorization || "").match(
+      /^Bearer (\S+)$/,
+    )?.[1];
+    const receipt =
+      uuidPattern.test(receiptId) && key && uuidPattern.test(key)
+        ? orderForCustomer.get(receiptId, key)
+        : undefined;
+    if (!receipt) throw new RequestError(404, "Order not found.");
+    return json(response, orderReceipt(receipt));
   }
   if (pathname.startsWith("/api/staff/")) {
     requireStaff(request);
