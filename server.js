@@ -31,7 +31,7 @@ if (
   !/^[A-Z]{3}$/.test(catalog.currency) ||
   typeof catalog.demo !== "boolean" ||
   !Array.isArray(catalog.products) ||
-  !catalog.products.length ||
+  (catalog.demo && !catalog.products.length) ||
   catalog.products.length > 500
 ) {
   throw new Error(
