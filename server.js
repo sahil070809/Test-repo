@@ -5,6 +5,7 @@ const { readFileSync, mkdirSync, openSync, closeSync } = require("node:fs");
 const { createServer } = require("node:http");
 const { dirname, join, resolve } = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
+const { createStaffCatalog } = require("./staff-catalog");
 
 const demoPath = join(__dirname, "catalog.demo.json");
 const catalog = JSON.parse(
@@ -20,6 +21,7 @@ const validText = (value, max) =>
 const validStock = (value) =>
   Number.isInteger(value) && value >= 0 && value <= 1000000;
 const productIdPattern = /^[a-z0-9][a-z0-9-]{0,47}$/;
+const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const imagePattern = /^assets\/[a-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/i;
 
 if (
@@ -29,7 +31,7 @@ if (
   !/^[A-Z]{3}$/.test(catalog.currency) ||
   typeof catalog.demo !== "boolean" ||
   !Array.isArray(catalog.products) ||
-  !catalog.products.length ||
+  (catalog.demo && !catalog.products.length) ||
   catalog.products.length > 500
 ) {
   throw new Error(
@@ -113,8 +115,6 @@ if (initialize || catalog.demo)
   COMMIT;
 `);
 
-const insertStock = db.prepare("INSERT OR IGNORE INTO stock VALUES (?, ?)");
-const readStock = db.prepare("SELECT quantity FROM stock WHERE id = ?");
 const adjustStock = db.prepare(
   "UPDATE stock SET quantity = quantity + ? WHERE id = ?",
 );
@@ -123,6 +123,9 @@ const replaceStock = db.prepare(
 );
 const priorOrder = db.prepare("SELECT * FROM orders WHERE request_id = ?");
 const orderById = db.prepare("SELECT * FROM orders WHERE id = ?");
+const orderForCustomer = db.prepare(
+  "SELECT id, total, pickup, currency, status FROM orders WHERE id = ? AND request_id = ?",
+);
 const listOrders = db.prepare(
   "SELECT * FROM orders ORDER BY created_at DESC, id DESC LIMIT 51 OFFSET ?",
 );
@@ -142,18 +145,6 @@ function transaction(work) {
     throw error;
   }
 }
-transaction(() => {
-  for (const product of products.values())
-    insertStock.run(product.id, product.stock);
-});
-
-function getCatalog() {
-  return [...products.values()].map((product) => ({
-    ...product,
-    stock: readStock.get(product.id).quantity,
-  }));
-}
-
 class RequestError extends Error {
   constructor(status, message) {
     super(message);
@@ -161,7 +152,16 @@ class RequestError extends Error {
   }
 }
 
-async function jsonBody(request) {
+const staffCatalog = createStaffCatalog({
+  db,
+  seeds: products.values(),
+  transaction,
+  validText,
+  validStock,
+  RequestError,
+});
+
+async function jsonBody(request, limit = 48 * 1024) {
   if (
     !/^application\/json(?:\s*;|$)/i.test(request.headers["content-type"] || "")
   ) {
@@ -171,8 +171,7 @@ async function jsonBody(request) {
   let length = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     length += chunk.length;
-    if (length > 48 * 1024)
-      throw new RequestError(413, "Request is too large.");
+    if (length > limit) throw new RequestError(413, "Request is too large.");
     chunks.push(chunk);
   }
   try {
@@ -210,7 +209,7 @@ function placeOrder(body) {
   }
   if (
     typeof requestId !== "string" ||
-    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestId) ||
+    !uuidPattern.test(requestId) ||
     !Array.isArray(items) ||
     items.length < 1 ||
     items.length > 100
@@ -255,8 +254,8 @@ function placeOrder(body) {
     }
 
     const orderItems = lines.map(([id, quantity, priceMinor]) => {
-      const product = products.get(id);
-      if (!product || readStock.get(id).quantity < quantity) {
+      const product = staffCatalog.get(id);
+      if (!product?.active || product.stock < quantity) {
         throw new RequestError(
           409,
           `${product?.name || "An item"} no longer has enough stock. Review your basket.`,
@@ -358,11 +357,33 @@ async function handle(request, response) {
       pickup,
       currency,
       contact,
-      products: getCatalog(),
+      products: staffCatalog
+        .list()
+        .map(({ id, name, category, unit, priceMinor, image, stock }) => ({
+          id,
+          name,
+          category,
+          unit,
+          priceMinor,
+          image,
+          stock,
+        })),
     });
   }
   if (pathname === "/api/orders" && method === "POST") {
     return json(response, placeOrder(await jsonBody(request)), 201);
+  }
+  const receiptId = pathname.match(/^\/api\/orders\/([^/]+)\/status$/)?.[1];
+  if (receiptId && method === "GET") {
+    const key = (request.headers.authorization || "").match(
+      /^Bearer (\S+)$/,
+    )?.[1];
+    const receipt =
+      uuidPattern.test(receiptId) && key && uuidPattern.test(key)
+        ? orderForCustomer.get(receiptId, key)
+        : undefined;
+    if (!receipt) throw new RequestError(404, "Order not found.");
+    return json(response, orderReceipt(receipt));
   }
   if (pathname.startsWith("/api/staff/")) {
     requireStaff(request);
@@ -400,7 +421,33 @@ async function handle(request, response) {
       return json(response, { orders, hasMore: rows.length > 50 });
     }
     if (pathname === "/api/staff/catalog" && method === "GET") {
-      return json(response, { products: getCatalog() });
+      return json(response, {
+        products: staffCatalog.list(
+          searchParams.get("includeArchived") === "1",
+        ),
+        categories: staffCatalog.categories(),
+        currency: catalog.currency,
+      });
+    }
+    if (pathname === "/api/staff/categories" && method === "POST") {
+      return json(
+        response,
+        staffCatalog.addCategory(await jsonBody(request)),
+        201,
+      );
+    }
+    if (pathname === "/api/staff/catalog" && method === "POST") {
+      const body = await jsonBody(request, 704 * 1024);
+      if (typeof body.id !== "string" || !productIdPattern.test(body.id))
+        throw new RequestError(400, "Invalid listing ID.");
+      return json(response, staffCatalog.save(body.id, body, true), 201);
+    }
+    const listingMatch = pathname.match(
+      /^\/api\/staff\/catalog\/([a-z0-9-]+)$/,
+    );
+    if (listingMatch && method === "PATCH") {
+      const body = await jsonBody(request, 704 * 1024);
+      return json(response, staffCatalog.save(listingMatch[1], body, false));
     }
     const orderMatch = pathname.match(
       /^\/api\/staff\/orders\/([0-9a-f-]{36})$/,
@@ -413,7 +460,7 @@ async function handle(request, response) {
     const stockMatch = pathname.match(/^\/api\/staff\/stock\/([a-z0-9-]+)$/);
     if (stockMatch && method === "PATCH") {
       const { quantity, expected } = await jsonBody(request);
-      if (!products.has(stockMatch[1]))
+      if (!staffCatalog.get(stockMatch[1]))
         throw new RequestError(404, "Product not found.");
       if (!validStock(quantity) || !Number.isInteger(expected))
         throw new RequestError(
@@ -431,6 +478,15 @@ async function handle(request, response) {
   }
   if (method !== "GET" && method !== "HEAD")
     throw new RequestError(404, "Page not found.");
+  if (pathname.startsWith("/catalog-photos/")) {
+    const photo = staffCatalog.photo(pathname);
+    if (!photo) throw new RequestError(404, "Photo not found.");
+    response.writeHead(200, {
+      "Content-Type": "image/jpeg",
+      "Content-Length": photo.length,
+    });
+    return response.end(method === "HEAD" ? undefined : photo);
+  }
   const asset = pathname.slice(1);
   const file =
     files.get(pathname) ||

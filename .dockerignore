@@ -1,0 +1,13 @@
+*
+!server.js
+!staff-catalog.js
+!index.html
+!app.js
+!styles.css
+!staff.html
+!staff.js
+!store-ui.js
+!assets/
+!assets/**
+!deploy/
+!deploy/start.sh

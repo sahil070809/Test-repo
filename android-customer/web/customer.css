@@ -1,0 +1,95 @@
+body {
+  padding-bottom: 4.25rem;
+}
+
+.customer-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 0.35rem 0.7rem;
+  background: #203d32;
+}
+
+.customer-nav button {
+  min-height: 3rem;
+  margin: 0 0.2rem;
+  padding: 0.45rem 0.4rem;
+  border: 1px solid #71907d;
+  border-radius: 0.7rem;
+  color: #fffaf0;
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+}
+
+.customer-nav button:first-child {
+  background: #e6be67;
+  color: #203d32;
+  border-color: #e6be67;
+}
+
+.customer-nav button:focus-visible {
+  outline: 2px solid #fffaf0;
+  outline-offset: 2px;
+}
+
+.customer-catalog-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  padding-top: 1rem;
+}
+
+.customer-catalog-tools p {
+  margin: 0.25rem 0;
+}
+
+.customer-orders-body {
+  overflow-y: auto;
+  padding: 1.25rem;
+}
+
+.customer-order {
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid #dcd9cf;
+  border-radius: 0.9rem;
+  background: #fffdf8;
+}
+
+.customer-order-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.customer-order-heading h3 {
+  margin: 0;
+}
+
+.customer-order-state {
+  padding: 0.25rem 0.55rem;
+  border-radius: 1rem;
+  color: #203d32;
+  background: #deeadd;
+  font-weight: 700;
+}
+
+.customer-order-status,
+.customer-order > p {
+  margin: 0.55rem 0;
+}
+
+.customer-order .order-number {
+  overflow-wrap: anywhere;
+}
+
+.customer-order ul {
+  padding-left: 1.25rem;
+}
